@@ -1,0 +1,102 @@
+name: FinLogix DevSecOps Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - feat/cloudformation-devsecops
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security-gates:
+    name: Security Gates (Shift-Left)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # ------------------------------------------------------------------
+      # GATE 1: Gitleaks (Escaneo de secretos en código e historial Git)
+      # ------------------------------------------------------------------
+      - name: "Gate 1 - Gitleaks (Escaneo de secretos)"
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ------------------------------------------------------------------
+      # GATE 2: Checkov (Auditoría estática de seguridad en CloudFormation)
+      # ------------------------------------------------------------------
+      - name: "Gate 2 - Checkov (Auditoría CloudFormation)"
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          file: infra/template.yaml
+          framework: cloudformation
+          # Se omiten controles que requieren servicios no habilitados en AWS Academy
+          # (ACM/HTTPS, KMS CMK y WAF), manteniendo activos los bloqueos de red/IAM.
+          skip_check: CKV_AWS_2,CKV_AWS_18,CKV_AWS_35,CKV_AWS_145,CKV_AWS_149,CKV2_AWS_5,CKV2_AWS_20,CKV2_AWS_28
+          soft_fail: false
+
+      # ------------------------------------------------------------------
+      # GATE 3: Trivy (Análisis de vulnerabilidades CRITICAL en Docker)
+      # ------------------------------------------------------------------
+      - name: Construir imagen Docker Backend (LogixPay-API)
+        run: docker build -t logixpay-api:ci ./backend
+
+      - name: Construir imagen Docker Frontend (LogixPortal)
+        run: docker build -t logixportal-web:ci ./frontend
+
+      - name: "Gate 3 - Trivy (Escaneo CRITICAL en Backend)"
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: logixpay-api:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL
+
+      - name: "Gate 3 - Trivy (Escaneo CRITICAL en Frontend)"
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: logixportal-web:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL
+
+  deploy-aws:
+    name: Despliegue en AWS CloudFormation
+    needs: security-gates
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar credenciales de AWS Academy
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      - name: Desplegar stack Multi-AZ en CloudFormation
+        run: |
+          aws cloudformation deploy \
+            --template-file infra/template.yaml \
+            --stack-name finlogix-stack \
+            --parameter-overrides RepoBranch=${{ github.ref_name }} \
+            --no-fail-on-empty-changeset
+
+      - name: Mostrar URL del ALB y Outputs del Stack
+        run: |
+          aws cloudformation describe-stacks \
+            --stack-name finlogix-stack \
+            --query "Stacks[0].Outputs" \
+            --output table

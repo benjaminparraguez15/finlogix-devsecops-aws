@@ -30,7 +30,7 @@ Parameters:
 
   RepoUrl:
     Type: String
-    Default: https://github.com/Dr4wp05/finlogix-devsecops-aws.git
+    Default: https://github.com/benjaminparraguez15/finlogix-devsecops-aws.git
     Description: URL del repositorio Git con el codigo de Frontend y Backend.
 
   RepoBranch:
