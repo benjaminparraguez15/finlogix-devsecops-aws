@@ -1,4 +1,5 @@
-FROM nginx:1.27-alpine
+FROM nginx:alpine
+RUN apk update && apk upgrade --no-cache
 
 # Usuario y grupo no-root con UID/GID fijos (mismos que el backend).
 RUN addgroup -g 10001 -S appgroup \
