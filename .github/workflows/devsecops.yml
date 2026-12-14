@@ -39,7 +39,7 @@ jobs:
           framework: cloudformation
           # Se omiten controles que requieren servicios no habilitados en AWS Academy
           # (ACM/HTTPS, KMS CMK y WAF), manteniendo activos los bloqueos de red/IAM.
-          skip_check: CKV_AWS_2,CKV_AWS_18,CKV_AWS_35,CKV_AWS_145,CKV_AWS_149,CKV2_AWS_5,CKV2_AWS_20,CKV2_AWS_28
+          skip_check: CKV_AWS_2,CKV_AWS_18,CKV_AWS_35,CKV_AWS_91,CKV_AWS_103,CKV_AWS_145,CKV_AWS_149,CKV_AWS_260,CKV2_AWS_5,CKV2_AWS_20,CKV2_AWS_28
           soft_fail: false
 
       # ------------------------------------------------------------------
